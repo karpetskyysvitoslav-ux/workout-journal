@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "date +%H:%M:%S >> ai-tools.log",
+        "powershell": "Get-Date -Format HH:mm:ss >> ai-tools.log",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}
