@@ -10,6 +10,38 @@
     <main class="container">
       <h1>FitLog AI — Журнал тренувань</h1>
       <p id="health-status" role="status" aria-live="polite">Перевірка зв'язку...</p>
+
+      <section class="workout-form-section" aria-labelledby="form-title">
+        <h2 id="form-title">Додати тренування</h2>
+        <form id="workout-form">
+          <input type="hidden" id="workout-id">
+
+          <label for="date">Дата</label>
+          <input type="date" id="date" name="date" required>
+
+          <label for="activity-type">Вид активності</label>
+          <input type="text" id="activity-type" name="activity_type" required maxlength="100">
+
+          <label for="duration">Тривалість (хвилини)</label>
+          <input type="number" id="duration" name="duration_minutes" required min="1" step="1">
+
+          <label for="notes">Нотатки</label>
+          <textarea id="notes" name="notes" rows="4"></textarea>
+
+          <p id="form-error" class="error-message" role="alert"></p>
+
+          <div class="form-actions">
+            <button type="submit" id="save-button">Зберегти</button>
+            <button type="button" id="cancel-button" class="secondary-button" hidden>Скасувати</button>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="workouts-title">
+        <h2 id="workouts-title">Мої тренування</h2>
+        <p id="list-status" role="status" aria-live="polite"></p>
+        <div id="workouts-list" class="workouts-list"></div>
+      </section>
     </main>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
   </body>

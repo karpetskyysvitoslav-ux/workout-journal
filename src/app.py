@@ -1,7 +1,72 @@
-from flask import Flask, jsonify, render_template
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template, request
 
 
 app = Flask(__name__)
+
+DATABASE_PATH = Path(__file__).resolve().parent / "workouts.db"
+
+
+def get_database_connection():
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def initialize_database():
+    with get_database_connection() as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS workouts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                activity_type TEXT NOT NULL,
+                duration_minutes INTEGER NOT NULL,
+                notes TEXT
+            )
+            """
+        )
+
+
+def validate_workout_payload(payload):
+    if not isinstance(payload, dict):
+        return None, "Request body must be a JSON object"
+
+    workout_date = payload.get("date")
+    activity_type = payload.get("activity_type")
+    duration_minutes = payload.get("duration_minutes")
+    notes = payload.get("notes", "")
+
+    if not isinstance(workout_date, str):
+        return None, "Date is required"
+    try:
+        parsed_date = date.fromisoformat(workout_date)
+    except ValueError:
+        return None, "Date must use the YYYY-MM-DD format"
+    if parsed_date.isoformat() != workout_date:
+        return None, "Date must use the YYYY-MM-DD format"
+
+    if not isinstance(activity_type, str) or not activity_type.strip():
+        return None, "Activity type is required"
+    if isinstance(duration_minutes, bool) or not isinstance(duration_minutes, int):
+        return None, "Duration must be a positive integer"
+    if duration_minutes <= 0:
+        return None, "Duration must be a positive integer"
+    if not isinstance(notes, str):
+        return None, "Notes must be a string"
+
+    return {
+        "date": workout_date,
+        "activity_type": activity_type.strip(),
+        "duration_minutes": duration_minutes,
+        "notes": notes.strip(),
+    }, None
+
+
+initialize_database()
 
 
 @app.get("/")
@@ -12,6 +77,102 @@ def index():
 @app.get("/api/health")
 def health():
     return jsonify(status="ok")
+
+
+@app.get("/api/workouts")
+def get_workouts():
+    with get_database_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT id, date, activity_type, duration_minutes, notes
+            FROM workouts
+            ORDER BY date DESC, id DESC
+            """
+        ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@app.post("/api/workouts")
+def create_workout():
+    payload = request.get_json(silent=True)
+    workout, error = validate_workout_payload(payload)
+    if error:
+        return jsonify(error=error), 400
+
+    with get_database_connection() as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO workouts (date, activity_type, duration_minutes, notes)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                workout["date"],
+                workout["activity_type"],
+                workout["duration_minutes"],
+                workout["notes"],
+            ),
+        )
+        workout_id = cursor.lastrowid
+        row = connection.execute(
+            """
+            SELECT id, date, activity_type, duration_minutes, notes
+            FROM workouts
+            WHERE id = ?
+            """,
+            (workout_id,),
+        ).fetchone()
+    return jsonify(dict(row)), 201
+
+
+@app.put("/api/workouts/<int:workout_id>")
+def update_workout(workout_id):
+    payload = request.get_json(silent=True)
+    workout, error = validate_workout_payload(payload)
+    if error:
+        return jsonify(error=error), 400
+
+    with get_database_connection() as connection:
+        existing = connection.execute(
+            "SELECT id FROM workouts WHERE id = ?", (workout_id,)
+        ).fetchone()
+        if existing is None:
+            return jsonify(error="Workout not found"), 404
+
+        connection.execute(
+            """
+            UPDATE workouts
+            SET date = ?, activity_type = ?, duration_minutes = ?, notes = ?
+            WHERE id = ?
+            """,
+            (
+                workout["date"],
+                workout["activity_type"],
+                workout["duration_minutes"],
+                workout["notes"],
+                workout_id,
+            ),
+        )
+        row = connection.execute(
+            """
+            SELECT id, date, activity_type, duration_minutes, notes
+            FROM workouts
+            WHERE id = ?
+            """,
+            (workout_id,),
+        ).fetchone()
+    return jsonify(dict(row)), 200
+
+
+@app.delete("/api/workouts/<int:workout_id>")
+def delete_workout(workout_id):
+    with get_database_connection() as connection:
+        existing = connection.execute(
+            "SELECT id FROM workouts WHERE id = ?", (workout_id,)
+        ).fetchone()
+        if existing is None:
+            return jsonify(error="Workout not found"), 404
+        connection.execute("DELETE FROM workouts WHERE id = ?", (workout_id,))
+    return jsonify(message="Workout deleted"), 200
 
 
 if __name__ == "__main__":

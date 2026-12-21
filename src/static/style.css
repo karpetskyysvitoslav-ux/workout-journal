@@ -12,7 +12,7 @@ body {
   margin: 0;
   min-height: 100vh;
   display: grid;
-  place-items: center;
+  place-items: start center;
 }
 
 .container {
@@ -21,10 +21,108 @@ body {
   background: #ffffff;
   border-radius: 12px;
   box-shadow: 0 8px 24px rgb(31 41 55 / 10%);
-  text-align: center;
+  margin: 2rem 0;
 }
 
 h1 {
   margin-top: 0;
   color: #166534;
+}
+
+h2 {
+  color: #1f2937;
+}
+
+.workout-form-section {
+  padding-bottom: 1.5rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+input,
+textarea {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 6px;
+  padding: 0.65rem 1rem;
+  background: #166534;
+  color: #ffffff;
+  font: inherit;
+}
+
+.secondary-button {
+  background: #6b7280;
+}
+
+.danger-button {
+  background: #b91c1c;
+}
+
+.form-actions,
+.workout-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.error-message {
+  min-height: 1.2rem;
+  margin: 0;
+  color: #b91c1c;
+}
+
+.workouts-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.workout-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.workout-summary {
+  min-width: 0;
+  flex: 1;
+}
+
+.workout-summary summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.workout-notes {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+  color: #4b5563;
+}
+
+@media (max-width: 560px) {
+  .container {
+    width: calc(100% - 1.5rem);
+    padding: 1.25rem;
+  }
+
+  .workout-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
