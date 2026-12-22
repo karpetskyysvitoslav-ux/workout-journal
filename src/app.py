@@ -59,12 +59,16 @@ def validate_workout_payload(payload):
 
     if not isinstance(activity_type, str) or not activity_type.strip():
         return None, "Activity type is required"
+    if len(activity_type.strip()) > 100:
+        return None, "Activity type must not exceed 100 characters"
     if isinstance(duration_minutes, bool) or not isinstance(duration_minutes, int):
         return None, "Duration must be an integer from 1 to 300 minutes"
     if duration_minutes < 1 or duration_minutes > 300:
         return None, "Duration must be an integer from 1 to 300 minutes"
     if not isinstance(notes, str):
         return None, "Notes must be a string"
+    if len(notes.strip()) > 500:
+        return None, "Notes must not exceed 500 characters"
 
     return {
         "date": workout_date,
