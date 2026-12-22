@@ -1,4 +1,5 @@
 import sqlite3
+import os
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -7,6 +8,12 @@ from flask import Flask, jsonify, render_template, request
 
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    return jsonify(error="Request body must not exceed 16 KB"), 413
 
 DATABASE_PATH = Path(__file__).resolve().parent / "workouts.db"
 
@@ -52,12 +59,16 @@ def validate_workout_payload(payload):
 
     if not isinstance(activity_type, str) or not activity_type.strip():
         return None, "Activity type is required"
+    if len(activity_type.strip()) > 100:
+        return None, "Activity type must not exceed 100 characters"
     if isinstance(duration_minutes, bool) or not isinstance(duration_minutes, int):
         return None, "Duration must be an integer from 1 to 300 minutes"
     if duration_minutes < 1 or duration_minutes > 300:
         return None, "Duration must be an integer from 1 to 300 minutes"
     if not isinstance(notes, str):
         return None, "Notes must be a string"
+    if len(notes.strip()) > 500:
+        return None, "Notes must not exceed 500 characters"
 
     return {
         "date": workout_date,
@@ -177,4 +188,4 @@ def delete_workout(workout_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.getenv("FLASK_DEBUG", "False").lower() in ("1", "true", "yes", "on"))
