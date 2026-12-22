@@ -8,6 +8,12 @@ from flask import Flask, jsonify, render_template, request
 
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    return jsonify(error="Request body must not exceed 16 KB"), 413
 
 DATABASE_PATH = Path(__file__).resolve().parent / "workouts.db"
 
