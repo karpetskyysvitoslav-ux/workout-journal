@@ -1,19 +1,37 @@
-import sqlite3
 import os
+import sqlite3
 from contextlib import closing
+from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
 
+try:
+    from ai_service import (
+        AiInvalidResponseError,
+        AiService,
+        AiTimeoutError,
+        AiUnavailableError,
+    )
+except ImportError:
+    from src.ai_service import (
+        AiInvalidResponseError,
+        AiService,
+        AiTimeoutError,
+        AiUnavailableError,
+    )
+
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+ai_service = AiService()
 
 
 @app.errorhandler(413)
 def request_entity_too_large(error):
     return jsonify(error="Request body must not exceed 16 KB"), 413
+
 
 DATABASE_PATH = Path(__file__).resolve().parent / "workouts.db"
 
@@ -100,6 +118,42 @@ def index():
 @app.get("/api/health")
 def health():
     return jsonify(status="ok")
+
+
+@app.post("/api/ai/workout-assist")
+def workout_assist():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(error="Request body must be a JSON object"), 400
+
+    description = payload.get("description")
+    if not isinstance(description, str) or not description.strip():
+        return jsonify(error="Введіть опис тренування"), 400
+
+    cleaned = description.strip()
+    if len(cleaned) > 1000:
+        return jsonify(error="Опис тренування не може перевищувати 1000 символів"), 400
+
+    try:
+        suggestion, warnings = ai_service.parse_workout(cleaned)
+    except AiUnavailableError as exc:
+        return jsonify(error=str(exc)), 503
+    except AiTimeoutError as exc:
+        return jsonify(error=str(exc)), 504
+    except AiInvalidResponseError as exc:
+        return jsonify(error=str(exc)), 502
+
+    data = asdict(suggestion)
+    if warnings:
+        return (
+            jsonify(
+                error=" ".join(warnings) + " Перевірте та заповніть поля вручну.",
+                data=data,
+                warnings=warnings,
+            ),
+            422,
+        )
+    return jsonify(data=data, warnings=[]), 200
 
 
 @app.get("/api/workouts")
