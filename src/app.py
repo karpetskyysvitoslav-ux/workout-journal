@@ -39,6 +39,17 @@ def initialize_database():
         )
 
 
+def fetch_workout_by_id(connection, workout_id):
+    return connection.execute(
+        """
+        SELECT id, date, activity_type, duration_minutes, notes
+        FROM workouts
+        WHERE id = ?
+        """,
+        (workout_id,),
+    ).fetchone()
+
+
 def validate_workout_payload(payload):
     if not isinstance(payload, dict):
         return None, "Request body must be a JSON object"
@@ -125,14 +136,7 @@ def create_workout():
             ),
         )
         workout_id = cursor.lastrowid
-        row = connection.execute(
-            """
-            SELECT id, date, activity_type, duration_minutes, notes
-            FROM workouts
-            WHERE id = ?
-            """,
-            (workout_id,),
-        ).fetchone()
+        row = fetch_workout_by_id(connection, workout_id)
     return jsonify(dict(row)), 201
 
 
@@ -164,14 +168,7 @@ def update_workout(workout_id):
                 workout_id,
             ),
         )
-        row = connection.execute(
-            """
-            SELECT id, date, activity_type, duration_minutes, notes
-            FROM workouts
-            WHERE id = ?
-            """,
-            (workout_id,),
-        ).fetchone()
+        row = fetch_workout_by_id(connection, workout_id)
     return jsonify(dict(row)), 200
 
 
