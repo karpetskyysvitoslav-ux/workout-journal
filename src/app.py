@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -17,7 +18,7 @@ def get_database_connection():
 
 
 def initialize_database():
-    with get_database_connection() as connection:
+    with closing(get_database_connection()) as connection, connection:
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS workouts (
@@ -52,9 +53,9 @@ def validate_workout_payload(payload):
     if not isinstance(activity_type, str) or not activity_type.strip():
         return None, "Activity type is required"
     if isinstance(duration_minutes, bool) or not isinstance(duration_minutes, int):
-        return None, "Duration must be a positive integer"
-    if duration_minutes <= 0:
-        return None, "Duration must be a positive integer"
+        return None, "Duration must be an integer from 1 to 300 minutes"
+    if duration_minutes < 1 or duration_minutes > 300:
+        return None, "Duration must be an integer from 1 to 300 minutes"
     if not isinstance(notes, str):
         return None, "Notes must be a string"
 
@@ -81,7 +82,7 @@ def health():
 
 @app.get("/api/workouts")
 def get_workouts():
-    with get_database_connection() as connection:
+    with closing(get_database_connection()) as connection:
         rows = connection.execute(
             """
             SELECT id, date, activity_type, duration_minutes, notes
@@ -99,7 +100,7 @@ def create_workout():
     if error:
         return jsonify(error=error), 400
 
-    with get_database_connection() as connection:
+    with closing(get_database_connection()) as connection, connection:
         cursor = connection.execute(
             """
             INSERT INTO workouts (date, activity_type, duration_minutes, notes)
@@ -131,7 +132,7 @@ def update_workout(workout_id):
     if error:
         return jsonify(error=error), 400
 
-    with get_database_connection() as connection:
+    with closing(get_database_connection()) as connection, connection:
         existing = connection.execute(
             "SELECT id FROM workouts WHERE id = ?", (workout_id,)
         ).fetchone()
@@ -165,7 +166,7 @@ def update_workout(workout_id):
 
 @app.delete("/api/workouts/<int:workout_id>")
 def delete_workout(workout_id):
-    with get_database_connection() as connection:
+    with closing(get_database_connection()) as connection, connection:
         existing = connection.execute(
             "SELECT id FROM workouts WHERE id = ?", (workout_id,)
         ).fetchone()

@@ -140,10 +140,22 @@ workoutForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   formError.textContent = "";
 
+  const durationValue = durationInput.value.trim();
+  const duration = Number(durationValue);
+  if (
+    durationValue === "" ||
+    !Number.isInteger(duration) ||
+    duration < 1 ||
+    duration > 300
+  ) {
+    formError.textContent = "Тривалість має бути цілим числом від 1 до 300 хвилин";
+    return;
+  }
+
   const workout = {
     date: dateInput.value,
     activity_type: activityTypeInput.value.trim(),
-    duration_minutes: Number(durationInput.value),
+    duration_minutes: duration,
     notes: notesInput.value,
   };
 
