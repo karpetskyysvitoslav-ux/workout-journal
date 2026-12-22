@@ -81,6 +81,70 @@ class WorkoutApiTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.get_json()["duration_minutes"], duration)
 
+    def test_create_workout_duration_1_returns_201(self):
+        # Arrange
+        payload = {
+            "date": "2026-12-22",
+            "activity_type": "Біг",
+            "duration_minutes": 1,
+            "notes": "Мінімальна тривалість",
+        }
+        # Act
+        response = self.client.post("/api/workouts", json=payload)
+        # Assert
+        self.assertEqual(response.status_code, 201)
+
+    def test_create_workout_duration_300_returns_201(self):
+        # Arrange
+        payload = {
+            "date": "2026-12-22",
+            "activity_type": "Велосипед",
+            "duration_minutes": 300,
+            "notes": "Максимальна тривалість",
+        }
+        # Act
+        response = self.client.post("/api/workouts", json=payload)
+        # Assert
+        self.assertEqual(response.status_code, 201)
+
+    def test_create_workout_duration_0_returns_400(self):
+        # Arrange
+        payload = {
+            "date": "2026-12-22",
+            "activity_type": "Біг",
+            "duration_minutes": 0,
+            "notes": "",
+        }
+        # Act
+        response = self.client.post("/api/workouts", json=payload)
+        # Assert
+        self.assertEqual(response.status_code, 400)
+
+    def test_create_workout_duration_301_returns_400(self):
+        # Arrange
+        payload = {
+            "date": "2026-12-22",
+            "activity_type": "Біг",
+            "duration_minutes": 301,
+            "notes": "",
+        }
+        # Act
+        response = self.client.post("/api/workouts", json=payload)
+        # Assert
+        self.assertEqual(response.status_code, 400)
+
+    def test_get_workouts_orders_newest_first(self):
+        # Arrange
+        self.client.post("/api/workouts", json={"date": "2026-12-20", "activity_type": "Старіше", "duration_minutes": 30, "notes": ""})
+        self.client.post("/api/workouts", json={"date": "2026-12-22", "activity_type": "Новіше", "duration_minutes": 45, "notes": ""})
+        self.client.post("/api/workouts", json={"date": "2026-12-21", "activity_type": "Середнє", "duration_minutes": 40, "notes": ""})
+        # Act
+        response = self.client.get("/api/workouts")
+        items = response.get_json()
+        # Assert
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([w["date"] for w in items[:3]], ["2026-12-22", "2026-12-21", "2026-12-20"])
+
 
 if __name__ == "__main__":
     unittest.main()
