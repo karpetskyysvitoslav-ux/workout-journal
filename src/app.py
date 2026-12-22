@@ -1,4 +1,5 @@
 import sqlite3
+import os
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -177,4 +178,4 @@ def delete_workout(workout_id):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.getenv("FLASK_DEBUG", "False").lower() in ("1", "true", "yes", "on"))
