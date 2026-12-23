@@ -5,27 +5,36 @@ from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
 
 try:
     from ai_service import (
+        AiError,
         AiInvalidResponseError,
         AiService,
         AiTimeoutError,
         AiUnavailableError,
     )
+    from rag_service import DEFAULT_TOP_K, RagService
 except ImportError:
     from src.ai_service import (
+        AiError,
         AiInvalidResponseError,
         AiService,
         AiTimeoutError,
         AiUnavailableError,
     )
+    from src.rag_service import DEFAULT_TOP_K, RagService
 
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 ai_service = AiService()
+rag_service = RagService()
 
 
 @app.errorhandler(413)
@@ -66,6 +75,20 @@ def fetch_workout_by_id(connection, workout_id):
         """,
         (workout_id,),
     ).fetchone()
+
+
+def _sync_workout_to_rag(workout: dict) -> None:
+    try:
+        rag_service.index_workout(workout)
+    except AiError as exc:
+        app.logger.warning("RAG sync failed for workout %s: %s", workout.get("id"), exc)
+
+
+def _delete_workout_from_rag(workout_id: int) -> None:
+    try:
+        rag_service.delete_workout(workout_id)
+    except AiError as exc:
+        app.logger.warning("RAG delete failed for workout %s: %s", workout_id, exc)
 
 
 def validate_workout_payload(payload):
@@ -156,6 +179,74 @@ def workout_assist():
     return jsonify(data=data, warnings=[]), 200
 
 
+@app.get("/api/ai/rag-status")
+def rag_status():
+    with closing(get_database_connection()) as connection:
+        row = connection.execute("SELECT COUNT(*) FROM workouts").fetchone()
+        workouts_count = int(row[0]) if row else 0
+    state = rag_service.status()
+    status_code = 200 if state.get("available") else 503
+    return jsonify(workouts_count=workouts_count, **state), status_code
+
+
+@app.post("/api/ai/reindex")
+def rag_reindex():
+    with closing(get_database_connection()) as connection:
+        rows = connection.execute(
+            """
+            SELECT id, date, activity_type, duration_minutes, notes
+            FROM workouts
+            ORDER BY id ASC
+            """
+        ).fetchall()
+    workouts = [dict(row) for row in rows]
+    try:
+        result = rag_service.reindex_all(workouts)
+    except AiUnavailableError as exc:
+        return jsonify(error=str(exc)), 503
+    except AiTimeoutError as exc:
+        return jsonify(error=str(exc)), 504
+    except AiInvalidResponseError as exc:
+        return jsonify(error=str(exc)), 502
+    return jsonify(result), 200
+
+
+@app.post("/api/ai/ask")
+def rag_ask():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(error="Request body must be a JSON object"), 400
+
+    question = payload.get("question")
+    if not isinstance(question, str) or not question.strip():
+        return jsonify(error="Введіть запитання про тренування"), 400
+
+    cleaned_question = question.strip()
+    if len(cleaned_question) > 1000:
+        return jsonify(error="Запитання не може перевищувати 1000 символів"), 400
+
+    top_k = payload.get("top_k", DEFAULT_TOP_K)
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1 or top_k > 10:
+        return jsonify(error="Параметр top_k має бути цілим числом від 1 до 10"), 400
+
+    try:
+        result = rag_service.answer_question(cleaned_question, top_k=top_k)
+    except AiUnavailableError as exc:
+        return jsonify(error=str(exc)), 503
+    except AiTimeoutError as exc:
+        return jsonify(error=str(exc)), 504
+    except AiInvalidResponseError as exc:
+        return jsonify(error=str(exc)), 502
+
+    return (
+        jsonify(
+            answer=result.answer,
+            sources=[asdict(src) for src in result.sources],
+        ),
+        200,
+    )
+
+
 @app.get("/api/workouts")
 def get_workouts():
     with closing(get_database_connection()) as connection:
@@ -191,7 +282,9 @@ def create_workout():
         )
         workout_id = cursor.lastrowid
         row = fetch_workout_by_id(connection, workout_id)
-    return jsonify(dict(row)), 201
+    created = dict(row)
+    _sync_workout_to_rag(created)
+    return jsonify(created), 201
 
 
 @app.put("/api/workouts/<int:workout_id>")
@@ -223,7 +316,9 @@ def update_workout(workout_id):
             ),
         )
         row = fetch_workout_by_id(connection, workout_id)
-    return jsonify(dict(row)), 200
+    updated = dict(row)
+    _sync_workout_to_rag(updated)
+    return jsonify(updated), 200
 
 
 @app.delete("/api/workouts/<int:workout_id>")
@@ -235,6 +330,7 @@ def delete_workout(workout_id):
         if existing is None:
             return jsonify(error="Workout not found"), 404
         connection.execute("DELETE FROM workouts WHERE id = ?", (workout_id,))
+    _delete_workout_from_rag(workout_id)
     return jsonify(message="Workout deleted"), 200
 
 

@@ -12,6 +12,15 @@ const formTitle = document.querySelector("#form-title");
 const formError = document.querySelector("#form-error");
 const saveButton = document.querySelector("#save-button");
 const cancelButton = document.querySelector("#cancel-button");
+const ragDbStatus = document.querySelector("#rag-db-status");
+const ragQuestionInput = document.querySelector("#rag-question");
+const ragAskButton = document.querySelector("#rag-ask-button");
+const ragReindexButton = document.querySelector("#rag-reindex-button");
+const ragStatus = document.querySelector("#rag-status");
+const ragResult = document.querySelector("#rag-result");
+const ragAnswer = document.querySelector("#rag-answer");
+const ragSourcesWrap = document.querySelector("#rag-sources-wrap");
+const ragSourcesList = document.querySelector("#rag-sources");
 const workoutsList = document.querySelector("#workouts-list");
 const listStatus = document.querySelector("#list-status");
 
@@ -22,6 +31,11 @@ function getTodayDateString() {
 function setAiStatus(message, type = "") {
   aiStatus.textContent = message;
   aiStatus.className = type ? `ai-status is-${type}` : "ai-status";
+}
+
+function setStatus(element, message, type = "") {
+  element.textContent = message;
+  element.className = type ? `ai-status is-${type}` : "ai-status";
 }
 
 async function checkHealth() {
@@ -37,6 +51,41 @@ async function checkHealth() {
       data.status === "ok" ? "Зв'язок з сервером встановлено" : "Сервер повернув невідомий статус";
   } catch (error) {
     healthStatus.textContent = "Не вдалося перевірити зв'язок із сервером";
+  }
+}
+
+async function checkRagStatus() {
+  try {
+    const response = await fetch("/api/ai/rag-status");
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (error) {
+      data = null;
+    }
+
+    if (data && data.available) {
+      const indexed = Number(data.indexed_records);
+      const total = Number(data.workouts_count);
+      if (indexed === total) {
+        setStatus(
+          ragDbStatus,
+          `Індекс RAG: ${indexed} / ${total} записів (ragdb підключено)`,
+          "success"
+        );
+      } else {
+        setStatus(
+          ragDbStatus,
+          `Індекс RAG: ${indexed} / ${total} записів — натисніть «Переіндексувати».`,
+          "warning"
+        );
+      }
+    } else {
+      const detail = (data && data.error) || `HTTP ${response.status}`;
+      setStatus(ragDbStatus, `База векторів недоступна: ${detail}`, "error");
+    }
+  } catch (error) {
+    setStatus(ragDbStatus, "Не вдалося перевірити стан бази векторів RAG.", "error");
   }
 }
 
@@ -134,6 +183,126 @@ async function handleAiFill() {
   }
 }
 
+async function handleRagAsk() {
+  const question = ragQuestionInput.value.trim();
+  if (!question) {
+    setStatus(ragStatus, "Введіть запитання про тренування.", "error");
+    ragQuestionInput.focus();
+    return;
+  }
+
+  const originalLabel = ragAskButton.textContent;
+  ragAskButton.disabled = true;
+  ragReindexButton.disabled = true;
+  ragQuestionInput.disabled = true;
+  ragAskButton.textContent = "Пошук...";
+  ragResult.hidden = true;
+  ragSourcesList.replaceChildren();
+  setStatus(ragStatus, "Пошук релевантних записів і формування відповіді...", "loading");
+
+  try {
+    const response = await fetch("/api/ai/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const message =
+        (payload && payload.error) || `Помилка RAG-сервісу (HTTP ${response.status}).`;
+      setStatus(ragStatus, message, "error");
+      return;
+    }
+
+    ragAnswer.textContent = (payload && payload.answer) || "";
+    const sources = (payload && Array.isArray(payload.sources)) ? payload.sources : [];
+
+    ragSourcesList.replaceChildren();
+    if (sources.length > 0) {
+      for (const src of sources) {
+        const item = document.createElement("li");
+        item.className = "rag-source-item";
+
+        const meta = document.createElement("strong");
+        const score = Number(src.score).toFixed(3);
+        meta.textContent = `#${src.record_id} (схожість ${score}): `;
+
+        const content = document.createElement("span");
+        content.textContent = src.content || "";
+
+        item.append(meta, content);
+        ragSourcesList.append(item);
+      }
+      ragSourcesWrap.hidden = false;
+    } else {
+      ragSourcesWrap.hidden = true;
+    }
+
+    ragResult.hidden = false;
+    setStatus(
+      ragStatus,
+      sources.length > 0
+        ? `Готово. Знайдено джерел: ${sources.length}.`
+        : "У базі векторів ще немає записів.",
+      sources.length > 0 ? "success" : "warning"
+    );
+  } catch (error) {
+    setStatus(ragStatus, "Не вдалося зв'язатися із сервером.", "error");
+  } finally {
+    ragAskButton.disabled = false;
+    ragReindexButton.disabled = false;
+    ragQuestionInput.disabled = false;
+    ragAskButton.textContent = originalLabel;
+  }
+}
+
+async function handleRagReindex() {
+  const originalLabel = ragReindexButton.textContent;
+  ragReindexButton.disabled = true;
+  ragAskButton.disabled = true;
+  ragReindexButton.textContent = "Індексація...";
+  setStatus(ragStatus, "Оновлення векторного індексу в ragdb...", "loading");
+
+  try {
+    const response = await fetch("/api/ai/reindex", { method: "POST" });
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const message =
+        (payload && payload.error) || `Помилка переіндексації (HTTP ${response.status}).`;
+      setStatus(ragStatus, message, "error");
+      return;
+    }
+
+    const indexed = payload ? payload.indexed : 0;
+    const deletedStale = payload ? payload.deleted_stale : 0;
+    setStatus(
+      ragStatus,
+      `Переіндексовано записів: ${indexed} (видалено застарілих: ${deletedStale}).`,
+      "success"
+    );
+    await checkRagStatus();
+  } catch (error) {
+    setStatus(ragStatus, "Не вдалося зв'язатися із сервером.", "error");
+  } finally {
+    ragReindexButton.disabled = false;
+    ragAskButton.disabled = false;
+    ragReindexButton.textContent = originalLabel;
+  }
+}
+
 async function loadWorkouts() {
   listStatus.textContent = "Завантаження...";
   workoutsList.replaceChildren();
@@ -219,6 +388,7 @@ async function deleteWorkout(workoutId) {
       resetForm();
     }
     await loadWorkouts();
+    await checkRagStatus();
   } catch (error) {
     listStatus.textContent = error.message;
   }
@@ -263,14 +433,18 @@ workoutForm.addEventListener("submit", async (event) => {
 
     resetForm();
     await loadWorkouts();
+    await checkRagStatus();
   } catch (error) {
     formError.textContent = error.message;
   }
 });
 
 aiFillButton.addEventListener("click", handleAiFill);
+ragAskButton.addEventListener("click", handleRagAsk);
+ragReindexButton.addEventListener("click", handleRagReindex);
 cancelButton.addEventListener("click", resetForm);
 
 checkHealth();
+checkRagStatus();
 resetForm();
 loadWorkouts();

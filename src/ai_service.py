@@ -172,7 +172,7 @@ class AiService:
     ):
         if chat_client is None:
             endpoint = os.getenv("OLLAMA_ENDPOINT", DEFAULT_ENDPOINT)
-            model = os.getenv("OLLAMA_MODEL", DEFAULT_MODEL)
+            model = os.getenv("OLLAMA_CHAT_MODEL") or os.getenv("OLLAMA_MODEL", DEFAULT_MODEL)
             timeout_seconds = int(os.getenv("OLLAMA_TIMEOUT", str(DEFAULT_TIMEOUT_SECONDS)))
             chat_client = OllamaChatClient(
                 endpoint=endpoint,

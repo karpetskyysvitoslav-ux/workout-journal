@@ -1,1 +1,4 @@
 Flask
+psycopg[binary]
+pgvector
+python-dotenv

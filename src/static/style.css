@@ -33,7 +33,8 @@ h2 {
   color: #1f2937;
 }
 
-.workout-form-section {
+.workout-form-section,
+.rag-section {
   padding-bottom: 1.5rem;
   margin-bottom: 1.5rem;
   border-bottom: 1px solid #e5e7eb;
@@ -46,6 +47,15 @@ h2 {
   margin-bottom: 1.25rem;
   background: #f0fdf4;
   border: 1px solid #bbf7d0;
+  border-radius: 8px;
+}
+
+.rag-box {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
   border-radius: 8px;
 }
 
@@ -63,6 +73,10 @@ h2 {
 
 .ai-button {
   background: #0f766e;
+}
+
+.rag-button {
+  background: #0e7490;
 }
 
 .ai-status {
@@ -85,6 +99,47 @@ h2 {
 
 .ai-status.is-error {
   color: #b91c1c;
+}
+
+.rag-result {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+  padding: 0.85rem;
+  background: #ffffff;
+  border: 1px solid #ccfbf1;
+  border-radius: 6px;
+}
+
+.rag-result-label {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+.rag-answer {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.rag-sources-wrap {
+  padding-top: 0.5rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.rag-sources {
+  margin: 0.35rem 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: #374151;
+}
+
+.rag-source-item {
+  line-height: 1.4;
 }
 
 form {
@@ -183,4 +238,8 @@ button:disabled {
     align-items: stretch;
     flex-direction: column;
   }
+}
+
+.rag-result[hidden] {
+  display: none;
 }
