@@ -1,4 +1,7 @@
 const healthStatus = document.querySelector("#health-status");
+const aiDescriptionInput = document.querySelector("#ai-description");
+const aiFillButton = document.querySelector("#ai-fill-button");
+const aiStatus = document.querySelector("#ai-status");
 const workoutForm = document.querySelector("#workout-form");
 const workoutIdInput = document.querySelector("#workout-id");
 const dateInput = document.querySelector("#date");
@@ -11,6 +14,15 @@ const saveButton = document.querySelector("#save-button");
 const cancelButton = document.querySelector("#cancel-button");
 const workoutsList = document.querySelector("#workouts-list");
 const listStatus = document.querySelector("#list-status");
+
+function getTodayDateString() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function setAiStatus(message, type = "") {
+  aiStatus.textContent = message;
+  aiStatus.className = type ? `ai-status is-${type}` : "ai-status";
+}
 
 async function checkHealth() {
   try {
@@ -31,11 +43,13 @@ async function checkHealth() {
 function resetForm() {
   workoutForm.reset();
   workoutIdInput.value = "";
+  aiDescriptionInput.value = "";
+  setAiStatus("");
   formTitle.textContent = "Додати тренування";
   saveButton.textContent = "Зберегти";
   cancelButton.hidden = true;
   formError.textContent = "";
-  dateInput.value = new Date().toISOString().slice(0, 10);
+  dateInput.value = getTodayDateString();
 }
 
 async function readApiError(response) {
@@ -44,6 +58,79 @@ async function readApiError(response) {
     return data.error || `Помилка HTTP ${response.status}`;
   } catch (error) {
     return `Помилка HTTP ${response.status}`;
+  }
+}
+
+async function handleAiFill() {
+  const description = aiDescriptionInput.value.trim();
+  if (!description) {
+    setAiStatus("Введіть опис тренування.", "error");
+    aiDescriptionInput.focus();
+    return;
+  }
+
+  const originalLabel = aiFillButton.textContent;
+  aiFillButton.disabled = true;
+  aiFillButton.textContent = "Обробка...";
+  aiDescriptionInput.disabled = true;
+  formError.textContent = "";
+  setAiStatus("AI аналізує опис тренування...", "loading");
+
+  try {
+    const response = await fetch("/api/ai/workout-assist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ description }),
+    });
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      payload = null;
+    }
+
+    if (payload && payload.data && (response.ok || response.status === 422)) {
+      const suggestion = payload.data;
+      if (!dateInput.value) {
+        dateInput.value = getTodayDateString();
+      }
+      if (response.ok) {
+        activityTypeInput.value = suggestion.type || "";
+        durationInput.value = suggestion.durationMinutes > 0 ? String(suggestion.durationMinutes) : "";
+        notesInput.value = suggestion.notes || "";
+      } else {
+        if (suggestion.type) {
+          activityTypeInput.value = suggestion.type;
+        }
+        if (suggestion.durationMinutes > 0) {
+          durationInput.value = String(suggestion.durationMinutes);
+        }
+        if (suggestion.notes) {
+          notesInput.value = suggestion.notes;
+        }
+      }
+    }
+
+    if (response.ok) {
+      setAiStatus("Поля заповнено. Перевірте дані та натисніть «Зберегти».", "success");
+    } else if (response.status === 422) {
+      setAiStatus(
+        (payload && payload.error) || "Не всі дані вдалося розпізнати. Перевірте та заповніть поля вручну.",
+        "warning"
+      );
+    } else {
+      const message =
+        (payload && payload.error) ||
+        `Помилка AI-сервісу (HTTP ${response.status}). Спробуйте пізніше або заповніть форму вручну.`;
+      setAiStatus(message, "error");
+    }
+  } catch (error) {
+    setAiStatus("Не вдалося зв'язатися із сервером. Заповніть форму вручну.", "error");
+  } finally {
+    aiFillButton.disabled = false;
+    aiFillButton.textContent = originalLabel;
+    aiDescriptionInput.disabled = false;
   }
 }
 
@@ -110,6 +197,7 @@ function startEditing(workout) {
   activityTypeInput.value = workout.activity_type;
   durationInput.value = String(workout.duration_minutes);
   notesInput.value = workout.notes || "";
+  setAiStatus("");
   formTitle.textContent = "Редагувати тренування";
   saveButton.textContent = "Зберегти зміни";
   cancelButton.hidden = false;
@@ -180,6 +268,7 @@ workoutForm.addEventListener("submit", async (event) => {
   }
 });
 
+aiFillButton.addEventListener("click", handleAiFill);
 cancelButton.addEventListener("click", resetForm);
 
 checkHealth();

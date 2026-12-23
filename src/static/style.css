@@ -39,6 +39,54 @@ h2 {
   border-bottom: 1px solid #e5e7eb;
 }
 
+.ai-assist-box {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+}
+
+.ai-assist-title {
+  margin: 0;
+  font-weight: 700;
+  color: #166534;
+}
+
+.ai-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ai-button {
+  background: #0f766e;
+}
+
+.ai-status {
+  min-height: 1.2rem;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.ai-status.is-loading {
+  color: #1d4ed8;
+}
+
+.ai-status.is-success {
+  color: #166534;
+}
+
+.ai-status.is-warning {
+  color: #b45309;
+}
+
+.ai-status.is-error {
+  color: #b91c1c;
+}
+
 form {
   display: grid;
   gap: 0.6rem;
@@ -53,6 +101,11 @@ textarea {
   font: inherit;
 }
 
+textarea:disabled {
+  background: #f3f4f6;
+  cursor: not-allowed;
+}
+
 button {
   cursor: pointer;
   border: 0;
@@ -61,6 +114,11 @@ button {
   background: #166534;
   color: #ffffff;
   font: inherit;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .secondary-button {

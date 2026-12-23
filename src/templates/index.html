@@ -13,6 +13,22 @@
 
       <section class="workout-form-section" aria-labelledby="form-title">
         <h2 id="form-title">Додати тренування</h2>
+
+        <div class="ai-assist-box" aria-labelledby="ai-assist-title">
+          <p id="ai-assist-title" class="ai-assist-title">Швидке заповнення через AI</p>
+          <label for="ai-description">Опишіть тренування своїми словами</label>
+          <textarea
+            id="ai-description"
+            rows="2"
+            maxlength="1000"
+            placeholder="Наприклад: бігав 30 хв, потім присідання"
+          ></textarea>
+          <div class="ai-actions">
+            <button type="button" id="ai-fill-button" class="ai-button">Заповнити через AI</button>
+          </div>
+          <p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>
+        </div>
+
         <form id="workout-form">
           <input type="hidden" id="workout-id">
 
