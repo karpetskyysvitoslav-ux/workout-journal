@@ -53,6 +53,41 @@
         </form>
       </section>
 
+      <section class="rag-section" aria-labelledby="rag-title">
+        <h2 id="rag-title">Запитати журнал тренувань (RAG)</h2>
+
+        <div class="rag-box">
+          <p id="rag-db-status" class="ai-status" role="status" aria-live="polite">
+            Перевірка індексу RAG...
+          </p>
+
+          <label for="rag-question">Запитання за вашими тренуваннями</label>
+          <textarea
+            id="rag-question"
+            rows="2"
+            maxlength="1000"
+            placeholder="Наприклад: Коли я востаннє бігав і скільки хвилин?"
+          ></textarea>
+
+          <div class="ai-actions">
+            <button type="button" id="rag-ask-button" class="rag-button">Запитати журнал</button>
+            <button type="button" id="rag-reindex-button" class="secondary-button">Переіндексувати</button>
+          </div>
+
+          <p id="rag-status" class="ai-status" role="status" aria-live="polite"></p>
+
+          <div id="rag-result" class="rag-result" hidden>
+            <p class="rag-result-label">Відповідь AI</p>
+            <p id="rag-answer" class="rag-answer"></p>
+
+            <div id="rag-sources-wrap" class="rag-sources-wrap" hidden>
+              <p class="rag-result-label">Знайдені джерела з журналу</p>
+              <ul id="rag-sources" class="rag-sources"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section aria-labelledby="workouts-title">
         <h2 id="workouts-title">Мої тренування</h2>
         <p id="list-status" role="status" aria-live="polite"></p>
