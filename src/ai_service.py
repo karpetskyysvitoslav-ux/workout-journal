@@ -15,6 +15,7 @@ DEFAULT_PROMPT_PATH = BASE_DIR / "prompts" / "ai1-system.txt"
 DEFAULT_ENDPOINT = "http://localhost:11434"
 DEFAULT_MODEL = "qwen3:4b-instruct"
 DEFAULT_TIMEOUT_SECONDS = 90
+DEFAULT_MAX_OUTPUT_TOKENS = 500
 
 MAX_ACTIVITY_TYPE_LEN = 100
 MAX_NOTES_LEN = 500
@@ -86,6 +87,7 @@ class OllamaChatClient:
         user_text: str,
         temperature: float = 0.2,
         response_schema: dict | None = None,
+        max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     ) -> str:
         payload: dict = {
             "model": self.model,
@@ -94,7 +96,7 @@ class OllamaChatClient:
                 {"role": "user", "content": user_text},
             ],
             "stream": False,
-            "options": {"temperature": temperature},
+            "options": {"temperature": temperature, "num_predict": max_output_tokens},
         }
         if response_schema is not None:
             payload["format"] = response_schema

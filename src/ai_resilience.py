@@ -304,3 +304,28 @@ def post_ollama_json(
         int((time.monotonic() - started) * 1000),
     )
     raise last_error
+
+
+class FixedWindowRateLimiter:
+    def __init__(self, limit: int = 10, window_seconds: float = 60.0) -> None:
+        self.limit = limit
+        self.window_seconds = window_seconds
+        self._lock = threading.Lock()
+        self._window_start = 0.0
+        self._count = 0
+
+    def allow(self, now: float | None = None) -> bool:
+        current = time.monotonic() if now is None else now
+        with self._lock:
+            if current - self._window_start >= self.window_seconds:
+                self._window_start = current
+                self._count = 0
+            if self._count >= self.limit:
+                return False
+            self._count += 1
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._window_start = 0.0
+            self._count = 0

@@ -12,6 +12,7 @@ try:
     from ai_service import (
         DEFAULT_ENDPOINT,
         DEFAULT_MODEL,
+        DEFAULT_MAX_OUTPUT_TOKENS,
         DEFAULT_TIMEOUT_SECONDS,
         AiInvalidResponseError,
         AiTimeoutError,
@@ -23,6 +24,7 @@ except ImportError:
     from src.ai_service import (
         DEFAULT_ENDPOINT,
         DEFAULT_MODEL,
+        DEFAULT_MAX_OUTPUT_TOKENS,
         DEFAULT_TIMEOUT_SECONDS,
         AiInvalidResponseError,
         AiTimeoutError,
@@ -59,6 +61,9 @@ class AgentService:
         )
         self._prompt_path = prompt_path
         self.max_iterations = max_iterations
+        self.max_output_tokens = int(
+            os.getenv("OLLAMA_MAX_OUTPUT_TOKENS", str(DEFAULT_MAX_OUTPUT_TOKENS))
+        )
         self._chat_fn = chat_fn or self._call_chat
 
     def _call_chat(self, messages: list[dict]) -> dict:
@@ -67,7 +72,7 @@ class AgentService:
             "messages": messages,
             "tools": TOOL_SCHEMAS,
             "stream": False,
-            "options": {"temperature": 0.2},
+            "options": {"temperature": 0.2, "num_predict": self.max_output_tokens},
         }
         try:
             body = post_ollama_json(
