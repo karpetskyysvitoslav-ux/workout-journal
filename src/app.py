@@ -19,6 +19,8 @@ try:
         AiTimeoutError,
         AiUnavailableError,
     )
+    from agent_service import AgentService
+    from agent_tools import AgentTools
     from rag_service import DEFAULT_TOP_K, RagService
 except ImportError:
     from src.ai_service import (
@@ -28,6 +30,8 @@ except ImportError:
         AiTimeoutError,
         AiUnavailableError,
     )
+    from src.agent_service import AgentService
+    from src.agent_tools import AgentTools
     from src.rag_service import DEFAULT_TOP_K, RagService
 
 
@@ -35,6 +39,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 ai_service = AiService()
 rag_service = RagService()
+agent_service = AgentService()
 
 
 @app.errorhandler(413)
@@ -131,6 +136,56 @@ def validate_workout_payload(payload):
 
 
 initialize_database()
+
+
+def _list_workouts_by_range(from_date: str | None, to_date: str | None) -> list[dict]:
+    clauses = []
+    params: list[str] = []
+    if from_date:
+        clauses.append("date >= ?")
+        params.append(from_date)
+    if to_date:
+        clauses.append("date <= ?")
+        params.append(to_date)
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    query = f"""
+        SELECT id, date, activity_type, duration_minutes, notes
+        FROM workouts
+        {where_sql}
+        ORDER BY date ASC, id ASC
+    """
+    with closing(get_database_connection()) as connection:
+        rows = connection.execute(query, params).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _create_workout_record(workout: dict) -> dict:
+    with closing(get_database_connection()) as connection, connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO workouts (date, activity_type, duration_minutes, notes)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                workout["date"],
+                workout["activity_type"],
+                workout["duration_minutes"],
+                workout["notes"],
+            ),
+        )
+        workout_id = cursor.lastrowid
+        row = fetch_workout_by_id(connection, workout_id)
+    created = dict(row)
+    _sync_workout_to_rag(created)
+    return created
+
+
+def _build_agent_tools() -> AgentTools:
+    return AgentTools(
+        list_workouts_fn=_list_workouts_by_range,
+        create_workout_fn=_create_workout_record,
+        validate_workout_fn=validate_workout_payload,
+    )
 
 
 @app.get("/")
@@ -245,6 +300,35 @@ def rag_ask():
         ),
         200,
     )
+
+
+@app.post("/api/ai/agent")
+def ai_agent():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(error="Request body must be a JSON object"), 400
+
+    user_text = payload.get("text")
+    if not isinstance(user_text, str) or not user_text.strip():
+        return jsonify(error="Введіть запит для AI-агента"), 400
+
+    cleaned = user_text.strip()
+    if len(cleaned) > 1000:
+        return jsonify(error="Запит не може перевищувати 1000 символів"), 400
+
+    try:
+        result = agent_service.run(
+            user_text=cleaned,
+            tools=_build_agent_tools(),
+        )
+    except AiUnavailableError as exc:
+        return jsonify(error=str(exc)), 503
+    except AiTimeoutError as exc:
+        return jsonify(error=str(exc)), 504
+    except AiInvalidResponseError as exc:
+        return jsonify(error=str(exc)), 502
+
+    return jsonify(answer=result.answer, actions=result.actions), 200
 
 
 @app.get("/api/workouts")

@@ -21,6 +21,14 @@ const ragResult = document.querySelector("#rag-result");
 const ragAnswer = document.querySelector("#rag-answer");
 const ragSourcesWrap = document.querySelector("#rag-sources-wrap");
 const ragSourcesList = document.querySelector("#rag-sources");
+const agentInput = document.querySelector("#agent-input");
+const agentRunButton = document.querySelector("#agent-run-button");
+const agentLoading = document.querySelector("#agent-loading");
+const agentStatus = document.querySelector("#agent-status");
+const agentResult = document.querySelector("#agent-result");
+const agentAnswer = document.querySelector("#agent-answer");
+const agentActionsWrap = document.querySelector("#agent-actions-wrap");
+const agentActionsList = document.querySelector("#agent-actions");
 const workoutsList = document.querySelector("#workouts-list");
 const listStatus = document.querySelector("#list-status");
 
@@ -303,6 +311,85 @@ async function handleRagReindex() {
   }
 }
 
+async function handleAgentRun() {
+  const text = agentInput.value.trim();
+  if (!text) {
+    setStatus(agentStatus, "Введіть запит для AI-агента.", "error");
+    agentInput.focus();
+    return;
+  }
+
+  const originalLabel = agentRunButton.textContent;
+  agentRunButton.disabled = true;
+  agentInput.disabled = true;
+  agentRunButton.textContent = "Виконання...";
+  agentLoading.hidden = false;
+  agentResult.hidden = true;
+  agentActionsWrap.hidden = true;
+  agentActionsList.replaceChildren();
+  setStatus(agentStatus, "");
+
+  try {
+    const response = await fetch("/api/ai/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const message =
+        (payload && payload.error) || `Помилка AI-агента (HTTP ${response.status}).`;
+      setStatus(agentStatus, message, "error");
+      return;
+    }
+
+    agentAnswer.textContent = (payload && payload.answer) || "";
+    const actions = (payload && Array.isArray(payload.actions)) ? payload.actions : [];
+
+    agentActionsList.replaceChildren();
+    if (actions.length > 0) {
+      for (const action of actions) {
+        const item = document.createElement("li");
+        item.className = "rag-source-item";
+        item.textContent = String(action);
+        agentActionsList.append(item);
+      }
+    } else {
+      const item = document.createElement("li");
+      item.className = "rag-source-item";
+      item.textContent = "Інструменти не викликалися (нічого не змінено).";
+      agentActionsList.append(item);
+    }
+
+    agentActionsWrap.hidden = false;
+    agentResult.hidden = false;
+    setStatus(
+      agentStatus,
+      actions.length > 0
+        ? `Готово. Виконано кроків/дій: ${actions.length}.`
+        : "Готово. Дані не змінювалися.",
+      "success"
+    );
+
+    await loadWorkouts();
+    await checkRagStatus();
+  } catch (error) {
+    setStatus(agentStatus, "Не вдалося зв'язатися із сервером.", "error");
+  } finally {
+    agentRunButton.disabled = false;
+    agentInput.disabled = false;
+    agentRunButton.textContent = originalLabel;
+    agentLoading.hidden = true;
+  }
+}
+
 async function loadWorkouts() {
   listStatus.textContent = "Завантаження...";
   workoutsList.replaceChildren();
@@ -442,6 +529,7 @@ workoutForm.addEventListener("submit", async (event) => {
 aiFillButton.addEventListener("click", handleAiFill);
 ragAskButton.addEventListener("click", handleRagAsk);
 ragReindexButton.addEventListener("click", handleRagReindex);
+agentRunButton.addEventListener("click", handleAgentRun);
 cancelButton.addEventListener("click", resetForm);
 
 checkHealth();

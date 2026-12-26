@@ -88,6 +88,41 @@
         </div>
       </section>
 
+      <section class="agent-section" aria-labelledby="agent-title">
+        <h2 id="agent-title">AI-агент (планування тренувань)</h2>
+
+        <div class="agent-box">
+          <label for="agent-input">Запит для AI-агента</label>
+          <textarea
+            id="agent-input"
+            rows="2"
+            maxlength="1000"
+            placeholder="Наприклад: Склади програму тренувань на тиждень з урахуванням минулого тижня"
+          ></textarea>
+
+          <div class="ai-actions">
+            <button type="button" id="agent-run-button" class="agent-button">Виконати</button>
+          </div>
+
+          <div id="agent-loading" class="agent-loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Агент виконує запит (кілька кроків, до хвилини)...</span>
+          </div>
+
+          <p id="agent-status" class="ai-status" role="status" aria-live="polite"></p>
+
+          <div id="agent-result" class="agent-result" hidden>
+            <p class="agent-result-label">Відповідь агента</p>
+            <p id="agent-answer" class="rag-answer"></p>
+
+            <div id="agent-actions-wrap" class="agent-actions-wrap" hidden>
+              <p class="agent-result-label">Виконані дії</p>
+              <ul id="agent-actions" class="rag-sources"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section aria-labelledby="workouts-title">
         <h2 id="workouts-title">Мої тренування</h2>
         <p id="list-status" role="status" aria-live="polite"></p>
