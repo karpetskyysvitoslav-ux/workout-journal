@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 try:
+    from ai_resilience import OllamaCallError, post_ollama_json
     from ai_service import (
         AiInvalidResponseError,
         AiTimeoutError,
@@ -17,6 +18,7 @@ try:
         OllamaChatClient,
     )
 except ImportError:
+    from src.ai_resilience import OllamaCallError, post_ollama_json
     from src.ai_service import (
         AiInvalidResponseError,
         AiTimeoutError,
@@ -83,35 +85,26 @@ class OllamaEmbedClient:
             "model": self.model,
             "input": text,
         }
-        req = urllib.request.Request(
-            f"{self.endpoint}/api/embed",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="ignore")
-            if exc.code == 404 or "not found" in detail.lower():
+            body = post_ollama_json(
+                f"{self.endpoint}/api/embed",
+                payload,
+                attempt_timeout=self.timeout_seconds,
+                feature="ai-embed",
+            )
+        except OllamaCallError as exc:
+            if exc.kind == "timeout":
+                raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
+            if exc.kind == "invalid_json":
+                raise AiInvalidResponseError(
+                    "Отримано некоректну відповідь від Ollama під час генерації ембедингу."
+                ) from exc
+            if exc.kind == "not_found":
                 raise AiUnavailableError(
                     f"Модель ембедингів '{self.model}' не знайдена в Ollama."
                 ) from exc
             raise AiUnavailableError(
-                "Сервіс ембедингів тимчасово недоступний, спробуйте пізніше."
-            ) from exc
-        except TimeoutError as exc:
-            raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
-                raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
-            raise AiUnavailableError(
-                "Сервіс ембедингів тимчасово недоступний, спробуйте пізніше."
-            ) from exc
-        except json.JSONDecodeError as exc:
-            raise AiInvalidResponseError(
-                "Отримано некоректну відповідь від Ollama під час генерації ембедингу."
+                "АІ-функція тимчасово недоступна, решта застосунку працює."
             ) from exc
 
         embeddings = body.get("embeddings")

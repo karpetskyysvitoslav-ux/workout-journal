@@ -5,11 +5,16 @@ from pathlib import Path
 import urllib.error
 import urllib.request
 
+try:
+    from ai_resilience import OllamaCallError, post_ollama_json
+except ImportError:
+    from src.ai_resilience import OllamaCallError, post_ollama_json
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_PROMPT_PATH = BASE_DIR / "prompts" / "ai1-system.txt"
 DEFAULT_ENDPOINT = "http://localhost:11434"
 DEFAULT_MODEL = "qwen3:4b-instruct"
-DEFAULT_TIMEOUT_SECONDS = 180
+DEFAULT_TIMEOUT_SECONDS = 90
 
 MAX_ACTIVITY_TYPE_LEN = 100
 MAX_NOTES_LEN = 500
@@ -94,28 +99,23 @@ class OllamaChatClient:
         if response_schema is not None:
             payload["format"] = response_schema
 
-        req = urllib.request.Request(
-            f"{self.endpoint}/api/chat",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="ignore")
-            if exc.code == 404 or "not found" in detail.lower():
-                raise AiUnavailableError(f"Модель '{self.model}' не знайдена в Ollama.") from exc
-            raise AiUnavailableError("АІ-функція тимчасово недоступна, спробуйте пізніше.") from exc
-        except TimeoutError as exc:
-            raise AiTimeoutError("Модель не встигла відповісти. Спробуйте ще раз.") from exc
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
+            body = post_ollama_json(
+                f"{self.endpoint}/api/chat",
+                payload,
+                attempt_timeout=self.timeout_seconds,
+                feature="ai-chat",
+            )
+        except OllamaCallError as exc:
+            if exc.kind == "timeout":
                 raise AiTimeoutError("Модель не встигла відповісти. Спробуйте ще раз.") from exc
-            raise AiUnavailableError("АІ-функція тимчасово недоступна, спробуйте пізніше.") from exc
-        except json.JSONDecodeError as exc:
-            raise AiInvalidResponseError("Отримано некоректну відповідь від Ollama.") from exc
+            if exc.kind == "invalid_json":
+                raise AiInvalidResponseError("Отримано некоректну відповідь від Ollama.") from exc
+            if exc.kind == "not_found":
+                raise AiUnavailableError(f"Модель '{self.model}' не знайдена в Ollama.") from exc
+            raise AiUnavailableError(
+                "АІ-функція тимчасово недоступна, решта застосунку працює."
+            ) from exc
 
         content = body.get("message", {}).get("content")
         if not isinstance(content, str) or not content.strip():
