@@ -36,6 +36,11 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_AGENT_PROMPT_PATH = BASE_DIR / "prompts" / "ai3-system.txt"
 MAX_ITERATIONS = 5
+try:
+    from ai_resilience import wrap_untrusted_xml
+except ImportError:
+    from src.ai_resilience import wrap_untrusted_xml
+
 logger = logging.getLogger("fitlog.ai")
 
 
@@ -124,7 +129,7 @@ class AgentService:
         system_prompt = self._load_instructions(instructions)
         messages: list[dict] = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_text},
+            {"role": "user", "content": wrap_untrusted_xml("user_request", user_text)},
         ]
 
         started = time.monotonic()
@@ -191,7 +196,7 @@ class AgentService:
                         {
                             "role": "tool",
                             "tool_name": tool_name,
-                            "content": result_text,
+                            "content": wrap_untrusted_xml("tool_result", result_text),
                         }
                     )
 

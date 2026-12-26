@@ -69,6 +69,11 @@ def format_pgvector(vector: list[float]) -> str:
     return "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
 
 
+try:
+    from ai_resilience import wrap_untrusted_xml
+except ImportError:
+    from src.ai_resilience import wrap_untrusted_xml
+
 logger = logging.getLogger("fitlog.ai")
 
 
@@ -337,8 +342,9 @@ class RagService:
         ]
         user_prompt = (
             "Контекст із журналу тренувань:\n"
-            + "\n".join(context_lines)
-            + f"\n\nЗапитання користувача:\n{question}"
+            + wrap_untrusted_xml("context", "\n".join(context_lines))
+            + "\n\nЗапитання користувача:\n"
+            + wrap_untrusted_xml("question", question)
         )
         chat_kwargs = {
             "instructions": self._load_prompt(),

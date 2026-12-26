@@ -18,6 +18,11 @@ DEFAULT_ENDPOINT = "http://localhost:11434"
 DEFAULT_MODEL = "qwen3:4b-instruct"
 DEFAULT_TIMEOUT_SECONDS = 90
 DEFAULT_MAX_OUTPUT_TOKENS = 500
+try:
+    from ai_resilience import wrap_untrusted_xml
+except ImportError:
+    from src.ai_resilience import wrap_untrusted_xml
+
 logger = logging.getLogger("fitlog.ai")
 
 MAX_ACTIVITY_TYPE_LEN = 100
@@ -211,7 +216,7 @@ class AiService:
     def parse_workout(self, description: str) -> tuple[WorkoutSuggestion, list[str]]:
         chat_kwargs = {
             "instructions": self._load_prompt(),
-            "user_text": description,
+            "user_text": wrap_untrusted_xml("user_text", description),
             "temperature": 0.2,
             "response_schema": WORKOUT_SCHEMA,
         }

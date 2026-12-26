@@ -329,3 +329,13 @@ class FixedWindowRateLimiter:
         with self._lock:
             self._window_start = 0.0
             self._count = 0
+
+
+def wrap_untrusted_xml(tag: str, text: str) -> str:
+    safe_text = (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+    return f"<{tag}>\n{safe_text}\n</{tag}>"
