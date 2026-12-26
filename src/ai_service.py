@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 import json
+import logging
+import time
 import os
 from pathlib import Path
 import urllib.error
@@ -16,6 +18,7 @@ DEFAULT_ENDPOINT = "http://localhost:11434"
 DEFAULT_MODEL = "qwen3:4b-instruct"
 DEFAULT_TIMEOUT_SECONDS = 90
 DEFAULT_MAX_OUTPUT_TOKENS = 500
+logger = logging.getLogger("fitlog.ai")
 
 MAX_ACTIVITY_TYPE_LEN = 100
 MAX_NOTES_LEN = 500
@@ -88,6 +91,7 @@ class OllamaChatClient:
         temperature: float = 0.2,
         response_schema: dict | None = None,
         max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+        feature: str = "ai-chat",
     ) -> str:
         payload: dict = {
             "model": self.model,
@@ -101,14 +105,20 @@ class OllamaChatClient:
         if response_schema is not None:
             payload["format"] = response_schema
 
+        started = time.monotonic()
         try:
             body = post_ollama_json(
                 f"{self.endpoint}/api/chat",
                 payload,
                 attempt_timeout=self.timeout_seconds,
-                feature="ai-chat",
+                feature=feature,
             )
         except OllamaCallError as exc:
+            logger.info(
+                "ai_call feature=%s elapsed_ms=%d input_tokens=n/a output_tokens=n/a status=error",
+                feature,
+                int((time.monotonic() - started) * 1000),
+            )
             if exc.kind == "timeout":
                 raise AiTimeoutError("Модель не встигла відповісти. Спробуйте ще раз.") from exc
             if exc.kind == "invalid_json":
@@ -119,6 +129,17 @@ class OllamaChatClient:
                 "АІ-функція тимчасово недоступна, решта застосунку працює."
             ) from exc
 
+        in_tok = body.get("prompt_eval_count")
+        out_tok = body.get("eval_count")
+        in_val = in_tok if isinstance(in_tok, int) and not isinstance(in_tok, bool) else "n/a"
+        out_val = out_tok if isinstance(out_tok, int) and not isinstance(out_tok, bool) else "n/a"
+        logger.info(
+            "ai_call feature=%s elapsed_ms=%d input_tokens=%s output_tokens=%s status=ok",
+            feature,
+            int((time.monotonic() - started) * 1000),
+            in_val,
+            out_val,
+        )
         content = body.get("message", {}).get("content")
         if not isinstance(content, str) or not content.strip():
             raise AiInvalidResponseError("Модель повернула порожню відповідь.")
@@ -188,12 +209,15 @@ class AiService:
         return self._prompt_path.read_text(encoding="utf-8").strip()
 
     def parse_workout(self, description: str) -> tuple[WorkoutSuggestion, list[str]]:
-        raw_json = self._chat.chat(
-            instructions=self._load_prompt(),
-            user_text=description,
-            temperature=0.2,
-            response_schema=WORKOUT_SCHEMA,
-        )
+        chat_kwargs = {
+            "instructions": self._load_prompt(),
+            "user_text": description,
+            "temperature": 0.2,
+            "response_schema": WORKOUT_SCHEMA,
+        }
+        if isinstance(self._chat, OllamaChatClient):
+            chat_kwargs["feature"] = "ai-1"
+        raw_json = self._chat.chat(**chat_kwargs)
         try:
             parsed = json.loads(raw_json)
         except json.JSONDecodeError as exc:

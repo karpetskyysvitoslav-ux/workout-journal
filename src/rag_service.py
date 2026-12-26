@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 import json
+import logging
+import time
 import math
 import os
 from pathlib import Path
@@ -67,6 +69,9 @@ def format_pgvector(vector: list[float]) -> str:
     return "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
 
 
+logger = logging.getLogger("fitlog.ai")
+
+
 class OllamaEmbedClient:
     def __init__(
         self,
@@ -85,6 +90,7 @@ class OllamaEmbedClient:
             "model": self.model,
             "input": text,
         }
+        started = time.monotonic()
         try:
             body = post_ollama_json(
                 f"{self.endpoint}/api/embed",
@@ -93,6 +99,10 @@ class OllamaEmbedClient:
                 feature="ai-embed",
             )
         except OllamaCallError as exc:
+            logger.info(
+                "ai_call feature=ai-embed elapsed_ms=%d input_tokens=n/a output_tokens=n/a status=error",
+                int((time.monotonic() - started) * 1000),
+            )
             if exc.kind == "timeout":
                 raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
             if exc.kind == "invalid_json":
@@ -107,6 +117,13 @@ class OllamaEmbedClient:
                 "АІ-функція тимчасово недоступна, решта застосунку працює."
             ) from exc
 
+        in_tok = body.get("prompt_eval_count")
+        in_val = in_tok if isinstance(in_tok, int) and not isinstance(in_tok, bool) else "n/a"
+        logger.info(
+            "ai_call feature=ai-embed elapsed_ms=%d input_tokens=%s output_tokens=n/a status=ok",
+            int((time.monotonic() - started) * 1000),
+            in_val,
+        )
         embeddings = body.get("embeddings")
         if not isinstance(embeddings, list) or not embeddings:
             raise AiInvalidResponseError("Модель ембедингів не повернула вектор.")
@@ -323,9 +340,12 @@ class RagService:
             + "\n".join(context_lines)
             + f"\n\nЗапитання користувача:\n{question}"
         )
-        answer = self._chat.chat(
-            instructions=self._load_prompt(),
-            user_text=user_prompt,
-            temperature=0.1,
-        )
+        chat_kwargs = {
+            "instructions": self._load_prompt(),
+            "user_text": user_prompt,
+            "temperature": 0.1,
+        }
+        if isinstance(self._chat, OllamaChatClient):
+            chat_kwargs["feature"] = "ai-2"
+        answer = self._chat.chat(**chat_kwargs)
         return RagAnswer(answer=answer.strip(), sources=sources)
