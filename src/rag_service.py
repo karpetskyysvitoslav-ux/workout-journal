@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 import json
+import logging
+import time
 import math
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import urllib.error
 import urllib.request
 
 try:
+    from ai_resilience import OllamaCallError, post_ollama_json
     from ai_service import (
         AiInvalidResponseError,
         AiTimeoutError,
@@ -17,6 +20,7 @@ try:
         OllamaChatClient,
     )
 except ImportError:
+    from src.ai_resilience import OllamaCallError, post_ollama_json
     from src.ai_service import (
         AiInvalidResponseError,
         AiTimeoutError,
@@ -65,6 +69,14 @@ def format_pgvector(vector: list[float]) -> str:
     return "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
 
 
+try:
+    from ai_resilience import wrap_untrusted_xml
+except ImportError:
+    from src.ai_resilience import wrap_untrusted_xml
+
+logger = logging.getLogger("fitlog.ai")
+
+
 class OllamaEmbedClient:
     def __init__(
         self,
@@ -83,37 +95,40 @@ class OllamaEmbedClient:
             "model": self.model,
             "input": text,
         }
-        req = urllib.request.Request(
-            f"{self.endpoint}/api/embed",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        started = time.monotonic()
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="ignore")
-            if exc.code == 404 or "not found" in detail.lower():
+            body = post_ollama_json(
+                f"{self.endpoint}/api/embed",
+                payload,
+                attempt_timeout=self.timeout_seconds,
+                feature="ai-embed",
+            )
+        except OllamaCallError as exc:
+            logger.info(
+                "ai_call feature=ai-embed elapsed_ms=%d input_tokens=n/a output_tokens=n/a status=error",
+                int((time.monotonic() - started) * 1000),
+            )
+            if exc.kind == "timeout":
+                raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
+            if exc.kind == "invalid_json":
+                raise AiInvalidResponseError(
+                    "Отримано некоректну відповідь від Ollama під час генерації ембедингу."
+                ) from exc
+            if exc.kind == "not_found":
                 raise AiUnavailableError(
                     f"Модель ембедингів '{self.model}' не знайдена в Ollama."
                 ) from exc
             raise AiUnavailableError(
-                "Сервіс ембедингів тимчасово недоступний, спробуйте пізніше."
-            ) from exc
-        except TimeoutError as exc:
-            raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
-        except urllib.error.URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
-                raise AiTimeoutError("Модель ембедингів не встигла відповісти.") from exc
-            raise AiUnavailableError(
-                "Сервіс ембедингів тимчасово недоступний, спробуйте пізніше."
-            ) from exc
-        except json.JSONDecodeError as exc:
-            raise AiInvalidResponseError(
-                "Отримано некоректну відповідь від Ollama під час генерації ембедингу."
+                "АІ-функція тимчасово недоступна, решта застосунку працює."
             ) from exc
 
+        in_tok = body.get("prompt_eval_count")
+        in_val = in_tok if isinstance(in_tok, int) and not isinstance(in_tok, bool) else "n/a"
+        logger.info(
+            "ai_call feature=ai-embed elapsed_ms=%d input_tokens=%s output_tokens=n/a status=ok",
+            int((time.monotonic() - started) * 1000),
+            in_val,
+        )
         embeddings = body.get("embeddings")
         if not isinstance(embeddings, list) or not embeddings:
             raise AiInvalidResponseError("Модель ембедингів не повернула вектор.")
@@ -327,12 +342,16 @@ class RagService:
         ]
         user_prompt = (
             "Контекст із журналу тренувань:\n"
-            + "\n".join(context_lines)
-            + f"\n\nЗапитання користувача:\n{question}"
+            + wrap_untrusted_xml("context", "\n".join(context_lines))
+            + "\n\nЗапитання користувача:\n"
+            + wrap_untrusted_xml("question", question)
         )
-        answer = self._chat.chat(
-            instructions=self._load_prompt(),
-            user_text=user_prompt,
-            temperature=0.1,
-        )
+        chat_kwargs = {
+            "instructions": self._load_prompt(),
+            "user_text": user_prompt,
+            "temperature": 0.1,
+        }
+        if isinstance(self._chat, OllamaChatClient):
+            chat_kwargs["feature"] = "ai-2"
+        answer = self._chat.chat(**chat_kwargs)
         return RagAnswer(answer=answer.strip(), sources=sources)

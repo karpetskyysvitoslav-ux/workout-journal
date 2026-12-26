@@ -118,6 +118,16 @@ async function readApiError(response) {
   }
 }
 
+function formatAiHttpError(status, payload, fallback) {
+  if (status === 503) {
+    return "АІ-функція тимчасово недоступна, решта застосунку працює";
+  }
+  if (status === 429) {
+    return "Забагато запитів, спробуйте за хвилину";
+  }
+  return (payload && payload.error) || fallback;
+}
+
 async function handleAiFill() {
   const description = aiDescriptionInput.value.trim();
   if (!description) {
@@ -177,9 +187,11 @@ async function handleAiFill() {
         "warning"
       );
     } else {
-      const message =
-        (payload && payload.error) ||
-        `Помилка AI-сервісу (HTTP ${response.status}). Спробуйте пізніше або заповніть форму вручну.`;
+      const message = formatAiHttpError(
+      response.status,
+      payload,
+      `Помилка AI-сервісу (HTTP ${response.status}). Спробуйте пізніше або заповніть форму вручну.`
+    );
       setAiStatus(message, "error");
     }
   } catch (error) {
@@ -223,8 +235,11 @@ async function handleRagAsk() {
     }
 
     if (!response.ok) {
-      const message =
-        (payload && payload.error) || `Помилка RAG-сервісу (HTTP ${response.status}).`;
+      const message = formatAiHttpError(
+      response.status,
+      payload,
+      `Помилка RAG-сервісу (HTTP ${response.status}).`
+    );
       setStatus(ragStatus, message, "error");
       return;
     }
@@ -288,8 +303,11 @@ async function handleRagReindex() {
     }
 
     if (!response.ok) {
-      const message =
-        (payload && payload.error) || `Помилка переіндексації (HTTP ${response.status}).`;
+      const message = formatAiHttpError(
+      response.status,
+      payload,
+      `Помилка переіндексації (HTTP ${response.status}).`
+    );
       setStatus(ragStatus, message, "error");
       return;
     }
@@ -344,8 +362,11 @@ async function handleAgentRun() {
     }
 
     if (!response.ok) {
-      const message =
-        (payload && payload.error) || `Помилка AI-агента (HTTP ${response.status}).`;
+      const message = formatAiHttpError(
+      response.status,
+      payload,
+      `Помилка AI-агента (HTTP ${response.status}).`
+    );
       setStatus(agentStatus, message, "error");
       return;
     }

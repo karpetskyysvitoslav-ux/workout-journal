@@ -1,3 +1,4 @@
+import logging
 import os
 import sqlite3
 from contextlib import closing
@@ -21,6 +22,7 @@ try:
     )
     from agent_service import AgentService
     from agent_tools import AgentTools
+    from ai_resilience import FixedWindowRateLimiter
     from rag_service import DEFAULT_TOP_K, RagService
 except ImportError:
     from src.ai_service import (
@@ -32,14 +34,48 @@ except ImportError:
     )
     from src.agent_service import AgentService
     from src.agent_tools import AgentTools
+    from src.ai_resilience import FixedWindowRateLimiter
     from src.rag_service import DEFAULT_TOP_K, RagService
 
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
+
+
+def _configure_ai_logging() -> None:
+    ai_logger = logging.getLogger("fitlog.ai")
+    ai_logger.setLevel(logging.INFO)
+    if not ai_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+        )
+        ai_logger.addHandler(handler)
+        ai_logger.propagate = False
+
+
+_configure_ai_logging()
 ai_service = AiService()
 rag_service = RagService()
 agent_service = AgentService()
+AI_RATE_LIMITED_PATHS = frozenset({
+    "/api/ai/workout-assist",
+    "/api/ai/reindex",
+    "/api/ai/ask",
+    "/api/ai/agent",
+})
+ai_rate_limiter = FixedWindowRateLimiter(limit=10, window_seconds=60.0)
+
+
+@app.before_request
+def enforce_ai_rate_limit():
+    if not app.config.get("AI_RATE_LIMIT_ENABLED", not app.testing):
+        return None
+    if request.method == "POST" and request.path in AI_RATE_LIMITED_PATHS:
+        if not ai_rate_limiter.allow():
+            app.logger.warning("ai_rate_limited path=%s", request.path)
+            return jsonify(error="Забагато запитів, спробуйте за хвилину"), 429
+    return None
 
 
 @app.errorhandler(413)
@@ -215,10 +251,13 @@ def workout_assist():
     try:
         suggestion, warnings = ai_service.parse_workout(cleaned)
     except AiUnavailableError as exc:
+        app.logger.error("AI-1 unavailable (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 503
     except AiTimeoutError as exc:
+        app.logger.error("AI-1 timeout (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 504
     except AiInvalidResponseError as exc:
+        app.logger.error("AI-1 invalid_response (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 502
 
     data = asdict(suggestion)
@@ -258,10 +297,13 @@ def rag_reindex():
     try:
         result = rag_service.reindex_all(workouts)
     except AiUnavailableError as exc:
+        app.logger.error("AI-2-reindex unavailable (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 503
     except AiTimeoutError as exc:
+        app.logger.error("AI-2-reindex timeout (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 504
     except AiInvalidResponseError as exc:
+        app.logger.error("AI-2-reindex invalid_response (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 502
     return jsonify(result), 200
 
@@ -287,10 +329,13 @@ def rag_ask():
     try:
         result = rag_service.answer_question(cleaned_question, top_k=top_k)
     except AiUnavailableError as exc:
+        app.logger.error("AI-2 unavailable (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 503
     except AiTimeoutError as exc:
+        app.logger.error("AI-2 timeout (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 504
     except AiInvalidResponseError as exc:
+        app.logger.error("AI-2 invalid_response (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 502
 
     return (
@@ -322,10 +367,13 @@ def ai_agent():
             tools=_build_agent_tools(),
         )
     except AiUnavailableError as exc:
+        app.logger.error("AI-3 unavailable (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 503
     except AiTimeoutError as exc:
+        app.logger.error("AI-3 timeout (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 504
     except AiInvalidResponseError as exc:
+        app.logger.error("AI-3 invalid_response (%s): %s", type(exc).__name__, exc)
         return jsonify(error=str(exc)), 502
 
     return jsonify(answer=result.answer, actions=result.actions), 200
