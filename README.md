@@ -1,66 +1,81 @@
-# FitLog AI — Журнал тренувань
+# FitLog AI
 
-Вебзастосунок для людей, які займаються спортом. Допомагає зручно вести облік тренувань, не губити нотатки, швидко заповнювати форму зі звичайного текстового опису та отримувати персональні підказки й плани на основі власної історії занять.
+A workout journal web app with local LLM features that helps users log training sessions from free text, query their workout history (RAG), and plan a training week with an AI agent.
 
-## Основні функції MVP
-- Додавання нового тренування (дата, вид, тривалість, нотатки)
-- Перегляд списку тренувань і повної картки запису
-- Редагування та видалення збережених записів
-- AI-1: автозаповнення форми тренування з вільного текстового опису (з перевіркою та ручним збереженням користувачем)
+![Main screen and AI-1 autofill](docs/screenshots/main.png)
 
-## AI-функції
-- **AI-1 (реалізовано у MVP):** перетворення текстового опису (наприклад, «бігав 30 хв, потім присідання») на структурований JSON із полями `type`, `durationMinutes`, `notes` через ендпоінт `POST /api/ai/workout-assist`
-- **AI-2 (реалізовано):** відповіді на запитання за збереженими нотатками до тренувань (RAG через PostgreSQL + `pgvector`, `embeddinggemma`, ендпоінт `POST /api/ai/ask`)
-- **AI-3 (реалізовано):** AI-агент із викликом інструментів для читання історії за період і створення запланованих тренувань (`POST /api/ai/agent`)
+## Features
 
-## Технології
-- Клієнтська частина: HTML, CSS, JavaScript
-- Серверна частина: Python (Flask)
-- База даних: SQLite
-- AI-сервіс: локальна LLM через Ollama (`qwen3:4b-instruct`, `http://localhost:11434/api/chat`, системний промпт `prompts/ai1-system.txt`, `temperature=0.2`)
+- Workout journal CRUD backed by SQLite (add, view full card, edit, and delete workouts)
+- AI-1 (Autofill): parses free-text descriptions into structured JSON (`type`, `durationMinutes`, `notes`) via `POST /api/ai/workout-assist` with user review before saving
+- AI-2 (RAG): answers questions over saved workout notes using PostgreSQL (`pgvector`) and `embeddinggemma` via `POST /api/ai/ask`
+- AI-3 (Agent): reads workout history for a period and creates planned workouts using tool calls via `POST /api/ai/agent`
+- Resilience & security: timeouts, retries (up to 2), Circuit Breaker (threshold 3, cooldown 30s), rate limiting (10 req/min → HTTP 429), `num_predict: 500`, graceful HTTP 503/504/502 handling, `fitlog.ai` telemetry logging, and XML-escaped prompt-injection guards (`SECURITY:` prompt rules)
 
-## Як запустити
-1. Встановіть залежності: `pip install -r requirements.txt`
-2. Для роботи AI-1 встановіть та запустіть Ollama, після чого завантажте модель:
+## Screenshots
+
+![AI-2 RAG search over workout notes](docs/screenshots/rag.png)
+![AI-3 planning agent and workout list](docs/screenshots/agent-workouts.png)
+
+## Architecture
+
+![Architecture diagram](docs/architecture.png)
+
+## Tech stack
+
+Python, Flask, SQLite, PostgreSQL + pgvector, Ollama (`qwen3:4b-instruct`, `embeddinggemma`), HTML/CSS/JavaScript, pytest
+
+## Project structure
+
+- `src/app.py` — Flask routes and server entry point
+- `src/ai_service.py` — AI-1 autofill service (`prompts/ai1-system.txt`, `temperature=0.2`)
+- `src/rag_service.py` — AI-2 PostgreSQL/`pgvector` RAG search (`prompts/ai2-rag-system.txt`)
+- `src/agent_service.py`, `src/agent_tools.py` — AI-3 planning agent and tool calls (`prompts/ai3-system.txt`)
+- `src/ai_resilience.py` — timeouts, retries, Circuit Breaker, rate limiter, XML escaping, and telemetry
+- `src/templates/index.html`, `src/static/app.js`, `src/static/style.css` — web UI
+- `tests/` — automated and security tests (`test_app.py`, `test_agent.py`, `test_security.py`)
+- `docs/` — AI log (`ai-log.md`), architecture diagram (`architecture.png`), backlog (`backlog.md`), code review (`code-review.md`), and screenshots (`screenshots/`)
+
+## How to run
+
+1. Clone the repository and install dependencies:
+   ```bash
+   git clone [https://github.com/karpetskyysvitoslav-ux/workout-journal.git](https://github.com/karpetskyysvitoslav-ux/workout-journal.git)
+   cd workout-journal
+   python -m venv .venv
+   source .venv/Scripts/activate  # Git Bash on Windows
+   pip install -r requirements.txt
+   ```
+2. Install and start Ollama, then pull the LLM model (and `embeddinggemma` for RAG):
    ```bash
    ollama pull qwen3:4b-instruct
+   ollama pull embeddinggemma
+   ollama list
    ```
-   Перевірити модель і сервер можна командою `ollama list` або відкривши `http://localhost:11434` (`Ollama is running`).
-   За потреби параметри можна перевизначити змінними середовища: `OLLAMA_ENDPOINT` (типово `http://localhost:11434`), `OLLAMA_MODEL` (типово `qwen3:4b-instruct`), `OLLAMA_TIMEOUT` (типово `180` сек).
-3. Запустіть застосунок: `python src/app.py`
-4. Відкрийте `http://127.0.0.1:5000`
+   You can verify Ollama is running at `http://localhost:11434` (`Ollama is running`). Optional environment variables: `OLLAMA_ENDPOINT` (default `http://localhost:11434`), `OLLAMA_MODEL` (default `qwen3:4b-instruct`), `OLLAMA_TIMEOUT` (default `180` s).
+3. Start the PostgreSQL + `pgvector` container (`ragdb`) for AI-2 RAG search:
+   ```bash
+   docker start ragdb
+   ```
+4. Configure your local `.env` file if needed (excluded from Git) and start the app:
+   ```bash
+   python src/app.py
+   ```
+   The SQLite database is created automatically at `src/workouts.db`.
+5. Open `http://127.0.0.1:5000`.
 
-База даних SQLite створюється автоматично у файлі `src/workouts.db`.
+## Tests
 
-## API-контракт AI-1
-- **Запит:** `POST /api/ai/workout-assist` із JSON `{"description": "бігав 30 хв, потім присідання"}` (до 1000 символів).
-- **Успішна відповідь (`200`):** `{"data": {"type": "Біг", "durationMinutes": 30, "notes": "присідання"}, "warnings": []}`.
-- **Коди помилок / попереджень:** `400` (некоректний або порожній запит), `422` (бракує даних для автозаповнення — повертається `data`, `warnings`, `error`), `502` (некоректна відповідь моделі), `503` (Ollama недоступна), `504` (таймаут).
-
-## Перевірка та тести
 ```bash
-python -m unittest discover -s tests -v
+pytest
 ```
-Результати перевірки системного промпту AI-1 на трьох прикладах зафіксовані у `docs/ai-log.md`.
 
-## AI-3: AI-агент (виклик інструментів)
+## What I learned
 
-AI-агент дозволяє керувати журналом тренувань звичайними запитами: перевіряти сьогоднішню дату, читати історію тренувань за період і створювати нові заплановані записи.
+- Built reliable local LLM integrations that degrade gracefully (`503`/`429`) without crashing core CRUD workflows.
+- Applied defense-in-depth against prompt injection (`SECURITY:` rules, `wrap_untrusted_xml`, and automated tests in `tests/test_security.py`) and observed how small local models can skip tool calls on simple date queries.
+- Logged latency and token metrics (`fitlog.ai`) to evaluate prompt changes systematically.
 
-### Інструменти агента
-- `get_today()` — повертає сьогоднішню дату (`YYYY-MM-DD`) та готові діапазони `previous_week`, `last_7_days`, `this_month`, `next_7_days`.
-- `list_workouts(from, to)` — повертає тренування за вказаний період із SQLite (`id`, `date`, `activity_type`, `duration_minutes`, `notes`).
-- `create_workout(date, type, duration, notes)` — створює нове заплановане тренування з тими самими правилами валідації (`validate_workout_payload`), що й форма застосунку, та синхронізує запис із `ragdb`. У разі помилки повертає текст помилки моделі замість винятку.
+## Author
 
-### Обмеження та безпека
-- Цикл агента (`src/agent_service.py`) обмежено **5 ітераціями** (`MAX_ITERATIONS = 5`).
-- Системний промпт: `prompts/ai3-system.txt`.
-- Інструменти видалення та редагування агенту не надаються.
-- Для кожного запиту створюється окремий екземпляр `AgentTools` із власним списком виконаних дій, який відображається в інтерфейсі.
-
-### API-контракт AI-3
-- **Запит:** `POST /api/ai/agent` із JSON `{"text": "Склади програму тренувань на тиждень з урахуванням минулого тижня"}` (до 1000 символів).
-- **Успішна відповідь (`200`):** `{"answer": "...", "actions": ["get_today() -> 2026-12-26", ...]}`.
-- **Коди помилок:** `400` (некоректний або порожній запит), `502` (некоректна відповідь моделі), `503` (Ollama недоступна), `504` (таймаут).
-
-Результати перевірки агента на 5 запитах зафіксовані у `docs/ai-log.md`.
+Sviatoslav Karpetskyy · [GitHub](https://github.com/karpetskyysvitoslav-ux) · [Portfolio](https://karpetskyysvitoslav-ux.github.io)
