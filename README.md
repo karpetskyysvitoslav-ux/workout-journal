@@ -78,4 +78,4 @@ pytest
 
 ## Author
 
-[Sviatoslav Karpetskyy] · [LinkedIn](https://linkedin.com/in/your-profile) · [Portfolio](https://karpetskyysvitoslav-ux.github.io)
+Sviatoslav Karpetskyy · [GitHub](https://github.com/karpetskyysvitoslav-ux) · [Portfolio](https://karpetskyysvitoslav-ux.github.io)
